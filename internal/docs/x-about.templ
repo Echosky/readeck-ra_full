@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/readeck/readeck/configs"
 	. "codeberg.org/readeck/readeck/components"
 	"codeberg.org/readeck/readeck/pkg/utils"
 )
@@ -55,6 +56,14 @@ templ (v Views) about(toc [][2]string, lang string, info aboutInfo) {
 		<div class="text-center my-4">
 			<h1 class="title text-h1">{ title }</h1>
 			<p class="my-1"><strong>{ L(ctx).Gettext("Version:") }</strong><br/>{ info.version }</p>
+			if d := configs.Config.Distribution; d.Name != "" {
+				<p class="my-1">
+					<strong>{ d.Name }</strong>: { L(ctx).Gettext("an unofficial build of Readeck with read-aloud. It is not made or supported by the Readeck project; please report problems with it to its own repository.") }
+					if d.SourceURL != "" {
+						<br/>{ L(ctx).Gettext("Source code:") } <a target="_blank" class="link" href={ templ.SafeURL(d.SourceURL) }>{ d.SourceURL }</a>
+					}
+				</p>
+			}
 			<p class="my-1">
 				<strong>{ L(ctx).Gettext("Build Date:") }</strong>
 				<br/>
@@ -96,7 +105,13 @@ templ (v Views) about(toc [][2]string, lang string, info aboutInfo) {
 				<td><a target="_blank" class="link font-semibold" href="https://readeck.org/en/">https://readeck.org/</a></td>
 			</tr>
 			<tr>
-				<td class="pr-4">{ L(ctx).Gettext("Sources and issues:") }</td>
+				<td class="pr-4">
+					if configs.Config.Distribution.Name != "" {
+						{ L(ctx).Gettext("Original project sources:") }
+					} else {
+						{ L(ctx).Gettext("Sources and issues:") }
+					}
+				</td>
 				<td><a target="_blank" class="link" href="https://codeberg.org/readeck/readeck">https://codeberg.org/readeck/readeck</a></td>
 			</tr>
 			<tr>

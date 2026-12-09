@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: © 2026 Readeck contributors
+// SPDX-FileCopyrightText: © 2026 Echosky (readeck_ra)
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 
@@ -9,7 +9,16 @@ const BLOCKS = "p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, dt, dd, p
 // roughly linear in input length); merging tiny sentences avoids choppy prosody.
 const MIN_CHUNK = 60
 const MAX_CHUNK = 280
-const PREFETCH = 2
+// Chunks kept ready ahead of the one playing: at least MIN_AHEAD, and more
+// (up to MAX_AHEAD, or BUFFER_SECONDS of listening) when the speech engine is
+// barely faster than playback, e.g. Piper on a Raspberry Pi at 2×.
+const MIN_AHEAD = 2
+const MAX_AHEAD = 12
+const BUFFER_SECONDS = 30
+// Each paragraph starts with pieces of growing size, so audio begins quickly
+// after Listen or a skip, and each piece is ready before the previous one
+// has finished playing, even when the engine is slow.
+const RAMP = [45, 90, 180]
 const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75]
 const SPEED_KEY = "readeck.speech.speed"
 const OPTIONS_KEY = "readeck.speech.intro"
@@ -19,8 +28,8 @@ const WORD_HIGHLIGHT = "speech-word"
 
 // The CSS Custom Highlight API lets us highlight words without touching the
 // article's DOM (which annotations depend on).
-const canHighlightWords =
-  typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined"
+const canHighlightWords
+  = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined"
 
 interface Segment {
   el: HTMLElement | null
@@ -32,12 +41,15 @@ interface Segment {
 
 interface Clip {
   url: string
-  words: {w: string; s: number; e: number}[]
+  words: {w: string, s: number, e: number}[]
 }
 
 interface Pending {
   clip: Promise<Clip>
   abort: AbortController
+  done: boolean
+  // Length of the audio at 1×, in seconds (0 until known).
+  duration: number
 }
 
 interface Word {
@@ -98,6 +110,34 @@ function textMap(el: HTMLElement): TextMap {
   return m
 }
 
+// breakAt finds where to cut text to at most max characters: after a comma
+// if there's one in the second half, otherwise at a space.
+function breakAt(text: string, max: number): number {
+  const comma = text.lastIndexOf(", ", max)
+  if (comma > max / 2) {
+    return comma + 1
+  }
+  const space = text.lastIndexOf(" ", max)
+  return space > 10 ? space : max
+}
+
+// probeDuration reads an audio clip's length without playing it.
+function probeDuration(url: string): Promise<number> {
+  return new Promise((resolve) => {
+    const a = new Audio()
+    const done = (d: number) => {
+      clearTimeout(timer)
+      a.removeAttribute("src")
+      resolve(d)
+    }
+    const timer = setTimeout(() => done(0), 3000)
+    a.preload = "metadata"
+    a.addEventListener("loadedmetadata", () => done(isFinite(a.duration) ? a.duration : 0), {once: true})
+    a.addEventListener("error", () => done(0), {once: true})
+    a.src = url
+  })
+}
+
 // Reads the article aloud. Text is split into paragraphs (used for skipping
 // and highlighting) and each paragraph into short chunks (used for audio
 // requests). Nothing is fetched or played before an explicit user action.
@@ -116,7 +156,7 @@ export default class extends Controller<HTMLElement> {
   }
 
   static override targets = ["launcher", "bar", "playIcon", "pauseIcon", "speed", "status", "option"]
-  static override classes = ["current", "hidden"]
+  static classes = ["current", "hidden"]
 
   declare readonly urlValue: string
   declare readonly rootValue: string
@@ -148,6 +188,8 @@ export default class extends Controller<HTMLElement> {
   declare rawWords: Clip["words"]
   declare wordIdx: number
   declare frame: number
+  // Time the engine takes to make a second of audio (moving average).
+  declare load: number
 
   override connect() {
     this.audio = null
@@ -160,6 +202,7 @@ export default class extends Controller<HTMLElement> {
     this.rawWords = []
     this.wordIdx = -1
     this.frame = 0
+    this.load = 0.3
     this.speed = parseFloat(localStorage.getItem(SPEED_KEY) || "1") || 1
     this.renderSpeed()
     this.loadOptions()
@@ -301,7 +344,22 @@ export default class extends Controller<HTMLElement> {
 
     // Drop requests for chunks we no longer need so the speech engine,
     // which works one request at a time, isn't busy with stale work.
-    this.evict((k) => k < i || k > i + PREFETCH)
+    // Requests still in flight that aren't next in line are dropped too, so the
+    // engine starts on the chunk we need now.
+    this.evict((k, p) => {
+      if (k < i || k > i + MAX_AHEAD) {
+        return true
+      }
+      if (p.done || k == i) {
+        return false
+      }
+      for (let j = i; j < k; j++) {
+        if (!this.cache.get(j)?.done) {
+          return true
+        }
+      }
+      return false
+    })
 
     if (!this.cache.has(i)) {
       this.status("…")
@@ -340,7 +398,10 @@ export default class extends Controller<HTMLElement> {
     this.audio.play().catch(() => this.setPlaying(false))
 
     // Prefetch one chunk at a time, in order, behind the current one.
-    for (let n = 1; n <= PREFETCH && i + n < this.segments.length; n++) {
+    for (let n = 1; n <= MAX_AHEAD && i + n < this.segments.length; n++) {
+      if (n > MIN_AHEAD && this.bufferedAhead(i, n) >= this.bufferTarget()) {
+        break
+      }
       try {
         await this.fetchAudio(i + n)
       } catch {
@@ -352,6 +413,22 @@ export default class extends Controller<HTMLElement> {
     }
   }
 
+  // bufferedAhead is how many seconds of listening are ready after chunk i,
+  // counting the n-1 chunks that follow it.
+  bufferedAhead(i: number, n: number): number {
+    let total = 0
+    for (let k = i + 1; k < i + n; k++) {
+      total += this.cache.get(k)?.duration || 0
+    }
+    return total / this.speed
+  }
+
+  // bufferTarget is how much listening to keep ready. When the engine needs
+  // less than a third of the playing time, two chunks are plenty.
+  bufferTarget(): number {
+    return this.load * this.speed < 0.35 ? 0 : BUFFER_SECONDS
+  }
+
   fetchAudio(i: number): Promise<Clip> {
     const hit = this.cache.get(i)
     if (hit) {
@@ -359,46 +436,61 @@ export default class extends Controller<HTMLElement> {
     }
     const abort = new AbortController()
     const seg = this.segments[i]
+    const pending: Pending = {clip: Promise.resolve({url: "", words: []}), abort, done: false, duration: 0}
+    const started = performance.now()
     const clip = (async (): Promise<Clip> => {
-      const rsp = await fetch(this.urlValue, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({
-          text: seg.text,
-          speed: 1,
-          words: canHighlightWords && seg.start >= 0 && this.options().wordHighlight,
-        }),
-        signal: abort.signal,
-      })
-      if (!rsp.ok) {
-        throw new Error(`speech: ${rsp.status}`)
+      const res = await this.requestAudio(seg, abort)
+      const took = (performance.now() - started) / 1000
+      const duration = await probeDuration(res.url)
+      if (duration > 0) {
+        pending.duration = duration
+        this.load = 0.6 * this.load + 0.4 * (took / duration)
       }
-      if ((rsp.headers.get("Content-Type") || "").includes("json")) {
-        const data = await rsp.json()
-        const bin = atob(data.audio)
-        const buf = new Uint8Array(bin.length)
-        for (let k = 0; k < bin.length; k++) {
-          buf[k] = bin.charCodeAt(k)
-        }
-        return {
-          url: URL.createObjectURL(new Blob([buf], {type: data.type || "audio/mpeg"})),
-          words: data.words || [],
-        }
-      }
-      return {url: URL.createObjectURL(await rsp.blob()), words: []}
+      pending.done = true
+      return res
     })()
     clip.catch(() => {
       if (this.cache.get(i)?.abort === abort) {
         this.cache.delete(i)
       }
     })
-    this.cache.set(i, {clip, abort})
+    pending.clip = clip
+    this.cache.set(i, pending)
     return clip
   }
 
-  evict(match: (k: number) => boolean) {
+  async requestAudio(seg: Segment, abort: AbortController): Promise<Clip> {
+    const rsp = await fetch(this.urlValue, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        text: seg.text,
+        speed: 1,
+        words: canHighlightWords && seg.start >= 0 && this.options().wordHighlight,
+      }),
+      signal: abort.signal,
+    })
+    if (!rsp.ok) {
+      throw new Error(`speech: ${rsp.status}`)
+    }
+    if ((rsp.headers.get("Content-Type") || "").includes("json")) {
+      const data = await rsp.json()
+      const bin = atob(data.audio)
+      const buf = new Uint8Array(bin.length)
+      for (let k = 0; k < bin.length; k++) {
+        buf[k] = bin.charCodeAt(k)
+      }
+      return {
+        url: URL.createObjectURL(new Blob([buf], {type: data.type || "audio/mpeg"})),
+        words: data.words || [],
+      }
+    }
+    return {url: URL.createObjectURL(await rsp.blob()), words: []}
+  }
+
+  evict(match: (k: number, p: Pending) => boolean) {
     for (const [k, p] of this.cache) {
-      if (match(k)) {
+      if (match(k, p)) {
         p.abort.abort()
         p.clip.then((c) => URL.revokeObjectURL(c.url)).catch(() => {})
         this.cache.delete(k)
@@ -466,10 +558,10 @@ export default class extends Controller<HTMLElement> {
   estimateWords(text: string, duration: number): Clip["words"] {
     const tokens = text.split(/\s+/).filter(Boolean)
     const weight = (t: string) =>
-      t.replace(/[^\p{L}\p{N}]/gu, "").length +
-      2 +
-      (/[,;:–—]$/.test(t) ? 3 : 0) +
-      (/[.!?…]["'”’)]*$/.test(t) ? 6 : 0)
+      t.replace(/[^\p{L}\p{N}]/gu, "").length
+      + 2
+      + (/[,;:–—]$/.test(t) ? 3 : 0)
+      + (/[.!?…]["'”’)]*$/.test(t) ? 6 : 0)
     const total = tokens.reduce((n, t) => n + weight(t), 0)
     if (!total || duration <= 0) {
       return []
@@ -641,7 +733,20 @@ export default class extends Controller<HTMLElement> {
       }
     }
     flush()
-    return out
+
+    const res: string[] = []
+    let step = 0
+    for (let c of out) {
+      while (step < RAMP.length && c.length > RAMP[step] * 1.3) {
+        const cut = breakAt(c, RAMP[step])
+        res.push(c.slice(0, cut).trim())
+        c = c.slice(cut).trim()
+        step++
+      }
+      res.push(c)
+      step++
+    }
+    return res
   }
 
   joinNames(names: string[]): string {
@@ -673,7 +778,7 @@ export default class extends Controller<HTMLElement> {
     try {
       saved = JSON.parse(localStorage.getItem(OPTIONS_KEY) || "{}")
     } catch {
-      saved = {}
+      // Ignore a corrupt value: every option is then on.
     }
     const res: Record<string, boolean> = {}
     for (const k of ALL_OPTIONS) {

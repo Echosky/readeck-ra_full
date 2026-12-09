@@ -55,6 +55,7 @@ type config struct {
 	Metrics      configMetrics   `json:"metrics"`
 	Customize    configCustomize `json:"customize"`
 	Speech       configSpeech    `json:"speech"`
+	Distribution configDistribution `json:"distribution"`
 	Commissioned bool            `json:"-"`
 }
 
@@ -133,6 +134,14 @@ type configExtractor struct {
 type configMetrics struct {
 	Host string `json:"host" env:"METRICS_HOST"`
 	Port int    `json:"port" env:"METRICS_PORT"`
+}
+
+// configDistribution names an unofficial build of Readeck (such as the
+// readeck_ra forks) and where its source code is, as the AGPL requires.
+// Both are empty for official builds.
+type configDistribution struct {
+	Name      string `json:"name"       env:"DIST_NAME"`
+	SourceURL string `json:"source_url" env:"DIST_SOURCE_URL"`
 }
 
 // configSpeech points to an OpenAI-compatible text-to-speech endpoint

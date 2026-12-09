@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: © 2026 Readeck contributors
+# SPDX-FileCopyrightText: © 2026 Echosky (readeck_ra)
 #
 # SPDX-License-Identifier: AGPL-3.0-only
 
@@ -84,9 +84,16 @@ def speech():
     base = getattr(voice.config, "length_scale", None) or 1.0
     cfg = SynthesisConfig(length_scale=base / speed)
 
+    # Readeck drops requests it no longer needs (after a skip); stop working
+    # on them, so the engine moves on to the text the listener wants now.
+    gone = request.environ.get("waitress.client_disconnected", lambda: False)
     pcm = bytearray()
     with synth_lock:
+        if gone():
+            return Response(status=499)
         for chunk in voice.synthesize(text, cfg):
+            if gone():
+                return Response(status=499)
             pcm += chunk.audio_int16_bytes
     rate = voice.config.sample_rate
 
@@ -111,5 +118,7 @@ if __name__ == "__main__":
         app,
         host=os.environ.get("PIPER_HOST", "127.0.0.1"),
         port=int(os.environ.get("PIPER_PORT", "5000")),
-        threads=2,
+        threads=4,
+        # Lets waitress notice when a client has gone away mid-request.
+        channel_request_lookahead=1,
     )

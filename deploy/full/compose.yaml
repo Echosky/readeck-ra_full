@@ -1,11 +1,12 @@
-# readeck_ra full: Readeck with read-aloud, using Kokoro for natural voices
+# readeck_ra_full, an unofficial build of Readeck (not affiliated with the
+# Readeck project): Readeck with read-aloud, using Kokoro for natural voices
 # and exact word highlighting. Kokoro wants a desktop-class CPU (~2 GB RAM);
 # for near-instant speech on an NVIDIA GPU use the kokoro-fastapi-gpu image.
 #
 #   docker compose up -d    then open http://<host>:8000
 services:
   readeck:
-    image: ghcr.io/echosky/readeck_ra:full
+    image: ghcr.io/echosky/readeck_ra_full:latest
     restart: unless-stopped
     ports:
       - "8000:8000"
