@@ -12,13 +12,14 @@ See it as a bookmark manager and a read later tool.
 > addition, **read-aloud**: a Listen button on articles that reads them paragraph by paragraph
 > through any OpenAI-compatible text-to-speech endpoint (such as
 > [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)), highlighting the paragraph being
-> read. The changes live on the `read-aloud` branch and are intended to be proposed upstream.
+> read (and, with a word-timing endpoint, the word being spoken). The changes live on the `read-aloud` branch and are intended to be proposed upstream.
 >
 > Enable it with environment variables (or a `[speech]` section in `config.toml`):
 >
 > | Variable | Default | Purpose |
 > |---|---|---|
 > | `READECK_SPEECH_URL` | *(empty: feature hidden)* | e.g. `http://kokoro:8880/v1/audio/speech` |
+> | `READECK_SPEECH_CAPTIONS_URL` | *(empty)* | optional word-timing endpoint for word highlighting, e.g. `http://kokoro:8880/dev/captioned_speech` |
 > | `READECK_SPEECH_MODEL` | `kokoro` | model name sent to the endpoint |
 > | `READECK_SPEECH_VOICE` | `af_heart` | voice name |
 > | `READECK_SPEECH_API_KEY` | *(empty)* | sent as a Bearer token if set |

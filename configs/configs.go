@@ -138,11 +138,15 @@ type configMetrics struct {
 // configSpeech points to an OpenAI-compatible text-to-speech endpoint
 // (POST {"model","input","voice","speed","response_format"} returning audio).
 // The read-aloud feature is disabled when URL is empty.
+// CaptionsURL optionally points to an endpoint returning the audio with
+// word timings (Kokoro-FastAPI's /dev/captioned_speech), used to highlight
+// the word being spoken.
 type configSpeech struct {
-	URL    string `json:"url"     env:"SPEECH_URL"`
-	Model  string `json:"model"   env:"SPEECH_MODEL"`
-	Voice  string `json:"voice"   env:"SPEECH_VOICE"`
-	APIKey string `json:"api_key" env:"SPEECH_API_KEY,unset"`
+	URL         string `json:"url"          env:"SPEECH_URL"`
+	CaptionsURL string `json:"captions_url" env:"SPEECH_CAPTIONS_URL"`
+	Model       string `json:"model"        env:"SPEECH_MODEL"`
+	Voice       string `json:"voice"        env:"SPEECH_VOICE"`
+	APIKey      string `json:"api_key"      env:"SPEECH_API_KEY,unset"`
 }
 
 type configCustomize struct {

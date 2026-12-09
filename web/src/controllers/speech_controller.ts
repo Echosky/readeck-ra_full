@@ -14,16 +14,87 @@ const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75]
 const SPEED_KEY = "readeck.speech.speed"
 const OPTIONS_KEY = "readeck.speech.intro"
 const INTRO_OPTIONS = ["title", "description", "site", "authors", "published", "readingTime"]
+const WORD_HIGHLIGHT = "speech-word"
+
+// The CSS Custom Highlight API lets us highlight words without touching the
+// article's DOM (which annotations depend on).
+const canHighlightWords =
+  typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined"
 
 interface Segment {
   el: HTMLElement | null
   text: string
   para: number
+  // Offset of text in the element's spoken text, or -1 when unknown.
+  start: number
+}
+
+interface Clip {
+  url: string
+  words: {w: string; s: number; e: number}[]
 }
 
 interface Pending {
-  url: Promise<string>
+  clip: Promise<Clip>
   abort: AbortController
+}
+
+interface Word {
+  s: number
+  range: Range
+}
+
+// TextMap is an element's text with whitespace collapsed, plus the DOM
+// position of every character, so text offsets can be turned into Ranges.
+interface TextMap {
+  text: string
+  nodes: Text[]
+  offsets: number[]
+}
+
+let textMaps = new WeakMap<HTMLElement, TextMap>()
+
+function textMap(el: HTMLElement): TextMap {
+  const cached = textMaps.get(el)
+  if (cached) {
+    return cached
+  }
+  const m: TextMap = {text: "", nodes: [], offsets: []}
+  let last: Text | null = null
+  const space = (node: Text | null, off: number) => {
+    if (node && m.text && !m.text.endsWith(" ")) {
+      m.text += " "
+      m.nodes.push(node)
+      m.offsets.push(off)
+    }
+  }
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType == Node.ELEMENT_NODE) {
+      if ((n as Element).tagName == "BR") {
+        space(last, last ? Math.max(0, last.data.length - 1) : 0)
+      }
+      continue
+    }
+    const t = n as Text
+    for (let i = 0; i < t.data.length; i++) {
+      if (/\s/.test(t.data[i])) {
+        space(t, i)
+      } else {
+        m.text += t.data[i]
+        m.nodes.push(t)
+        m.offsets.push(i)
+      }
+    }
+    last = t
+  }
+  if (m.text.endsWith(" ")) {
+    m.text = m.text.slice(0, -1)
+    m.nodes.pop()
+    m.offsets.pop()
+  }
+  textMaps.set(el, m)
+  return m
 }
 
 // Reads the article aloud. Text is split into paragraphs (used for skipping
@@ -72,6 +143,9 @@ export default class extends Controller<HTMLElement> {
   declare cache: Map<number, Pending>
   declare speed: number
   declare generation: number
+  declare words: Word[]
+  declare wordIdx: number
+  declare frame: number
 
   override connect() {
     this.audio = null
@@ -80,6 +154,9 @@ export default class extends Controller<HTMLElement> {
     this.idx = -1
     this.cache = new Map()
     this.generation = 0
+    this.words = []
+    this.wordIdx = -1
+    this.frame = 0
     this.speed = parseFloat(localStorage.getItem(SPEED_KEY) || "1") || 1
     this.renderSpeed()
     this.loadOptions()
@@ -144,6 +221,8 @@ export default class extends Controller<HTMLElement> {
 
   close() {
     this.generation++
+    this.stopWords()
+    this.words = []
     if (this.audio) {
       this.audio.pause()
       this.audio.removeAttribute("src")
@@ -165,6 +244,8 @@ export default class extends Controller<HTMLElement> {
   // --- playback --------------------------------------------------------
 
   start() {
+    // The article DOM may have changed since last time (annotations, morphs).
+    textMaps = new WeakMap()
     const intro = this.collectIntro()
     const introParas = intro.length ? intro[intro.length - 1].para + 1 : 0
     this.segments = [...intro, ...this.collectArticle(introParas)]
@@ -175,8 +256,14 @@ export default class extends Controller<HTMLElement> {
 
     this.audio = new Audio()
     this.audio.preload = "auto"
-    this.audio.addEventListener("play", () => this.setPlaying(true))
-    this.audio.addEventListener("pause", () => this.setPlaying(false))
+    this.audio.addEventListener("play", () => {
+      this.setPlaying(true)
+      this.trackWords()
+    })
+    this.audio.addEventListener("pause", () => {
+      this.setPlaying(false)
+      this.stopWords()
+    })
     this.audio.addEventListener("ended", () => {
       if (this.idx < this.segments.length - 1) {
         this.playAt(this.idx + 1)
@@ -203,6 +290,8 @@ export default class extends Controller<HTMLElement> {
     const seg = this.segments[i]
     this.highlight(seg.el)
     this.audio.pause()
+    this.words = []
+    this.setWord(null)
 
     // Drop requests for chunks we no longer need so the speech engine,
     // which works one request at a time, isn't busy with stale work.
@@ -211,9 +300,9 @@ export default class extends Controller<HTMLElement> {
     if (!this.cache.has(i)) {
       this.status("…")
     }
-    let src: string
+    let clip: Clip
     try {
-      src = await this.fetchAudio(i)
+      clip = await this.fetchAudio(i)
     } catch {
       if (gen == this.generation) {
         this.status("Audio unavailable")
@@ -225,7 +314,9 @@ export default class extends Controller<HTMLElement> {
     }
 
     this.status(`${seg.para + 1} / ${this.paraCount}`)
-    this.audio.src = src
+    this.words = this.locateWords(seg, clip.words)
+    this.wordIdx = -1
+    this.audio.src = clip.url
     this.audio.playbackRate = this.speed
     this.audio.play().catch(() => this.setPlaying(false))
 
@@ -242,40 +333,134 @@ export default class extends Controller<HTMLElement> {
     }
   }
 
-  fetchAudio(i: number): Promise<string> {
+  fetchAudio(i: number): Promise<Clip> {
     const hit = this.cache.get(i)
     if (hit) {
-      return hit.url
+      return hit.clip
     }
     const abort = new AbortController()
-    const url = (async () => {
+    const seg = this.segments[i]
+    const clip = (async (): Promise<Clip> => {
       const rsp = await fetch(this.urlValue, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({text: this.segments[i].text, speed: 1}),
+        body: JSON.stringify({
+          text: seg.text,
+          speed: 1,
+          words: canHighlightWords && seg.start >= 0,
+        }),
         signal: abort.signal,
       })
       if (!rsp.ok) {
         throw new Error(`speech: ${rsp.status}`)
       }
-      return URL.createObjectURL(await rsp.blob())
+      if ((rsp.headers.get("Content-Type") || "").includes("json")) {
+        const data = await rsp.json()
+        const bin = atob(data.audio)
+        const buf = new Uint8Array(bin.length)
+        for (let k = 0; k < bin.length; k++) {
+          buf[k] = bin.charCodeAt(k)
+        }
+        return {
+          url: URL.createObjectURL(new Blob([buf], {type: data.type || "audio/mpeg"})),
+          words: data.words || [],
+        }
+      }
+      return {url: URL.createObjectURL(await rsp.blob()), words: []}
     })()
-    url.catch(() => {
+    clip.catch(() => {
       if (this.cache.get(i)?.abort === abort) {
         this.cache.delete(i)
       }
     })
-    this.cache.set(i, {url, abort})
-    return url
+    this.cache.set(i, {clip, abort})
+    return clip
   }
 
   evict(match: (k: number) => boolean) {
     for (const [k, p] of this.cache) {
       if (match(k)) {
         p.abort.abort()
-        p.url.then((u) => URL.revokeObjectURL(u)).catch(() => {})
+        p.clip.then((c) => URL.revokeObjectURL(c.url)).catch(() => {})
         this.cache.delete(k)
       }
+    }
+  }
+
+  // --- word highlighting -----------------------------------------------
+
+  // locateWords finds each spoken word in the segment's text, in order, and
+  // turns it into a DOM Range. Words that can't be found (e.g. numbers the
+  // engine expanded) are skipped; the neighbouring words still line up.
+  locateWords(seg: Segment, words: Clip["words"]): Word[] {
+    if (!canHighlightWords || !seg.el || seg.start < 0 || !words.length) {
+      return []
+    }
+    const map = textMap(seg.el)
+    const res: Word[] = []
+    let cursor = 0
+    for (const w of words) {
+      const token = w.w.trim()
+      if (!token || !/[\p{L}\p{N}]/u.test(token)) {
+        continue
+      }
+      const at = seg.text.indexOf(token, cursor)
+      if (at < 0 || at - cursor > 40) {
+        continue
+      }
+      cursor = at + token.length
+      const a = seg.start + at
+      const b = a + token.length - 1
+      if (b >= map.nodes.length) {
+        break
+      }
+      const range = document.createRange()
+      range.setStart(map.nodes[a], map.offsets[a])
+      range.setEnd(map.nodes[b], map.offsets[b] + 1)
+      res.push({s: w.s, range})
+    }
+    return res
+  }
+
+  trackWords() {
+    this.stopWords()
+    if (!this.words.length) {
+      return
+    }
+    const tick = () => {
+      if (!this.audio || this.audio.paused) {
+        this.frame = 0
+        return
+      }
+      const t = this.audio.currentTime
+      let i = -1
+      while (i + 1 < this.words.length && this.words[i + 1].s <= t) {
+        i++
+      }
+      if (i != this.wordIdx) {
+        this.wordIdx = i
+        this.setWord(i >= 0 ? this.words[i].range : null)
+      }
+      this.frame = requestAnimationFrame(tick)
+    }
+    this.frame = requestAnimationFrame(tick)
+  }
+
+  stopWords() {
+    if (this.frame) {
+      cancelAnimationFrame(this.frame)
+      this.frame = 0
+    }
+  }
+
+  setWord(range: Range | null) {
+    if (!canHighlightWords) {
+      return
+    }
+    if (range) {
+      CSS.highlights.set(WORD_HIGHLIGHT, new Highlight(range))
+    } else {
+      CSS.highlights.delete(WORD_HIGHLIGHT)
     }
   }
 
@@ -323,9 +508,7 @@ export default class extends Controller<HTMLElement> {
 
     const res: Segment[] = []
     parts.forEach(([el, text], para) => {
-      for (const chunk of this.chunk(text)) {
-        res.push({el, text: chunk, para})
-      }
+      res.push(...this.segmentsFor(el, text.replace(/\s+/g, " ").trim(), para))
     })
     return res
   }
@@ -342,16 +525,29 @@ export default class extends Controller<HTMLElement> {
       if (el.querySelector(BLOCKS) || el.closest("[hidden]")) {
         continue
       }
-      const text = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim()
+      const text = textMap(el).text
       if (text.length < 2) {
         continue
       }
-      for (const chunk of this.chunk(text)) {
-        res.push({el, text: chunk, para})
-      }
+      res.push(...this.segmentsFor(el, text, para))
       para++
     }
     return res
+  }
+
+  segmentsFor(el: HTMLElement | null, text: string, para: number): Segment[] {
+    const full = el ? textMap(el).text : ""
+    let pos = 0
+    return this.chunk(text).map((chunk) => {
+      let start = -1
+      if (el) {
+        start = full.indexOf(chunk, pos)
+        if (start >= 0) {
+          pos = start + chunk.length
+        }
+      }
+      return {el, text: chunk, para, start}
+    })
   }
 
   // chunk splits text into sentence groups between MIN_CHUNK and MAX_CHUNK

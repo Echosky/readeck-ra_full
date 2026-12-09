@@ -530,3 +530,8 @@
     @apply mt-2 text-xs text-gray-600;
   }
 }
+
+::highlight(speech-word) {
+  background-color: rgb(59 130 246 / 0.45);
+  color: inherit;
+}
