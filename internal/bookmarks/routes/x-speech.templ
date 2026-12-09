@@ -5,6 +5,10 @@
 package routes
 
 import (
+	"strconv"
+	"strings"
+	"time"
+
 	"codeberg.org/readeck/readeck/configs"
 	"codeberg.org/readeck/readeck/internal/bookmarks/dataset"
 
@@ -17,12 +21,33 @@ type SpeechComponent struct{}
 // Nothing plays until the user presses the button.
 templ (c SpeechComponent) player(item *dataset.Bookmark) {
 	if item.HasArticle && configs.Config.Speech.URL != "" {
+		{{
+			description := ""
+			if item.OmitDescription == nil || !*item.OmitDescription {
+				description = item.Description
+			}
+			published := ""
+			if item.Published != nil {
+				published = item.Published.Format(time.RFC3339)
+			}
+			site := item.SiteName
+			if site == "" {
+				site = item.Site
+			}
+		}}
 		<div
 			class="no-js:hidden print:hidden"
 			data-controller="speech"
 			data-speech-url-value={ URL(ctx, "/api/bookmarks", item.ID, "speech") }
 			data-speech-root-value="#bookmark-content .prose"
+			data-speech-header-value="#bookmark-content .bookmark-header"
 			data-speech-title-value={ item.Title }
+			data-speech-description-value={ description }
+			data-speech-site-value={ site }
+			data-speech-authors-value={ strings.Join(item.Authors, "\n") }
+			data-speech-published-value={ published }
+			data-speech-reading-time-value={ strconv.Itoa(item.ReadingTime) }
+			data-speech-lang-value={ item.Lang }
 			data-speech-current-class="speech-current"
 			data-speech-hidden-class="hidden"
 			data-action="keydown.esc@window->speech#close"
@@ -56,11 +81,38 @@ templ (c SpeechComponent) player(item *dataset.Bookmark) {
 				</button>
 				<button type="button" title={ L(ctx).Gettext("Speed") } data-action="speech#cycleSpeed" data-speech-target="speed" class="speech-bar--speed">1×</button>
 				<span class="speech-bar--status" data-speech-target="status" aria-live="polite"></span>
+				<button type="button" title={ L(ctx).Gettext("Read-aloud settings") } popovertarget="speech-settings">
+					@Icon("o-settings", WithIconClass("inline-block"), WithIconSvgClass("w-5 h-5"))
+					<span class="sr-only">{ L(ctx).Gettext("Read-aloud settings") }</span>
+				</button>
 				<button type="button" title={ L(ctx).Gettext("Stop") } data-action="speech#close">
 					@Icon("o-close", WithIconClass("inline-block"), WithIconSvgClass("w-6 h-6"))
 					<span class="sr-only">{ L(ctx).Gettext("Stop") }</span>
 				</button>
+				<div popover id="speech-settings" class="speech-settings">
+					<p class="speech-settings--title">{ L(ctx).Gettext("Read before the article") }</p>
+					@c.option("title", L(ctx).Gettext("Title"))
+					@c.option("description", L(ctx).Gettext("Subtitle"))
+					@c.option("site", L(ctx).Gettext("Site name"))
+					@c.option("authors", L(ctx).Gettext("Author"))
+					@c.option("published", L(ctx).Gettext("Published date"))
+					@c.option("readingTime", L(ctx).Gettext("Reading time"))
+					<p class="speech-settings--hint">{ L(ctx).Gettext("Changes apply the next time you press Listen.") }</p>
+				</div>
 			</div>
 		</div>
 	}
+}
+
+templ (c SpeechComponent) option(name, label string) {
+	<label class="speech-settings--option">
+		<input
+			type="checkbox"
+			checked
+			data-speech-target="option"
+			data-option={ name }
+			data-action="change->speech#saveOptions"
+		/>
+		<span>{ label }</span>
+	</label>
 }
