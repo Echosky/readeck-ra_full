@@ -8,23 +8,38 @@ precious readable content of web pages you like and want to keep
 forever. \
 See it as a bookmark manager and a read later tool.
 
-> **About this fork:** this is [Readeck](https://codeberg.org/readeck/readeck) 0.23.6 with one
-> addition, **read-aloud**: a Listen button on articles that reads them paragraph by paragraph
-> through any OpenAI-compatible text-to-speech endpoint (such as
-> [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)), highlighting the paragraph being
-> read (and, with a word-timing endpoint, the word being spoken). The changes live on the `read-aloud` branch and are intended to be proposed upstream.
+> **About this fork (readeck_ra):** this is [Readeck](https://codeberg.org/readeck/readeck)
+> 0.23.6 with one addition, **read-aloud**. Articles get a Listen button that reads the title,
+> subtitle, site, author, date and reading time (each optional), then the article. It highlights
+> the paragraph being read and the word being spoken, and has paragraph skip and speed control.
+> The changes live on the `read-aloud` branch and are intended to be proposed upstream.
 >
-> Enable it with environment variables (or a `[speech]` section in `config.toml`):
+> It comes in two versions, both for `amd64` and `arm64`:
 >
-> | Variable | Default | Purpose |
+> | | **readeck_ra lite** | **readeck_ra full** |
 > |---|---|---|
-> | `READECK_SPEECH_URL` | *(empty: feature hidden)* | e.g. `http://kokoro:8880/v1/audio/speech` |
-> | `READECK_SPEECH_CAPTIONS_URL` | *(empty)* | optional word-timing endpoint for word highlighting, e.g. `http://kokoro:8880/dev/captioned_speech` |
-> | `READECK_SPEECH_MODEL` | `kokoro` | model name sent to the endpoint |
-> | `READECK_SPEECH_VOICE` | `af_heart` | voice name |
-> | `READECK_SPEECH_API_KEY` | *(empty)* | sent as a Bearer token if set |
+> | Image | `ghcr.io/echosky/readeck_ra:lite` | `ghcr.io/echosky/readeck_ra:full` |
+> | Voice | [Piper](https://github.com/OHF-Voice/piper1-gpl), built in | [Kokoro](https://github.com/remsky/Kokoro-FastAPI), separate container |
+> | Sound | clear but more robotic | natural |
+> | Runs on | Raspberry Pi 4/5 or any small machine (~350 MB RAM) | a desktop-class CPU (~2 GB RAM) or a GPU |
+> | Word highlight | estimated from the audio | exact word timings |
+> | Setup | [`deploy/lite/compose.yaml`](deploy/lite/compose.yaml) | [`deploy/full/compose.yaml`](deploy/full/compose.yaml) |
 >
-> Build: `docker build -t readeck:readaloud -f tools/Containerfile .`
+> Run either with `docker compose up -d` in its folder, then open `http://<host>:8000`.
+>
+> Speech settings (environment variables, or a `[speech]` section in `config.toml`). The images
+> set these for you:
+>
+> | Variable | Purpose |
+> |---|---|
+> | `READECK_SPEECH_URL` | OpenAI-compatible speech endpoint; read-aloud is hidden when empty |
+> | `READECK_SPEECH_CAPTIONS_URL` | optional word-timing endpoint (Kokoro's `/dev/captioned_speech`) |
+> | `READECK_SPEECH_MODEL` | model name sent to the endpoint |
+> | `READECK_SPEECH_VOICE` | voice name (`af_heart` for Kokoro; a Piper voice such as `en_US-lessac-medium`) |
+> | `READECK_SPEECH_API_KEY` | sent as a Bearer token if set |
+>
+> Build locally: `docker build -f deploy/Containerfile --target lite -t readeck_ra:lite .`
+> (or `--target full`).
 
 ![Readeck Bookmark List](./screenshots/bookmark-list.webp)
 

@@ -98,6 +98,8 @@ templ (c SpeechComponent) player(item *dataset.Bookmark) {
 					@c.option("published", L(ctx).Gettext("Published date"))
 					@c.option("readingTime", L(ctx).Gettext("Reading time"))
 					<p class="speech-settings--hint">{ L(ctx).Gettext("Changes apply the next time you press Listen.") }</p>
+					<p class="speech-settings--title">{ L(ctx).Gettext("While reading") }</p>
+					@c.option("wordHighlight", L(ctx).Gettext("text2speech word highlight"))
 				</div>
 			</div>
 		</div>

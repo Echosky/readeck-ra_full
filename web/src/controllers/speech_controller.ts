@@ -14,6 +14,7 @@ const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75]
 const SPEED_KEY = "readeck.speech.speed"
 const OPTIONS_KEY = "readeck.speech.intro"
 const INTRO_OPTIONS = ["title", "description", "site", "authors", "published", "readingTime"]
+const ALL_OPTIONS = [...INTRO_OPTIONS, "wordHighlight"]
 const WORD_HIGHLIGHT = "speech-word"
 
 // The CSS Custom Highlight API lets us highlight words without touching the
@@ -144,6 +145,7 @@ export default class extends Controller<HTMLElement> {
   declare speed: number
   declare generation: number
   declare words: Word[]
+  declare rawWords: Clip["words"]
   declare wordIdx: number
   declare frame: number
 
@@ -155,6 +157,7 @@ export default class extends Controller<HTMLElement> {
     this.cache = new Map()
     this.generation = 0
     this.words = []
+    this.rawWords = []
     this.wordIdx = -1
     this.frame = 0
     this.speed = parseFloat(localStorage.getItem(SPEED_KEY) || "1") || 1
@@ -217,6 +220,9 @@ export default class extends Controller<HTMLElement> {
       opts[el.dataset.option || ""] = el.checked
     }
     localStorage.setItem(OPTIONS_KEY, JSON.stringify(opts))
+    // Word highlighting changes apply right away.
+    this.stopWords()
+    this.prepareWords()
   }
 
   close() {
@@ -314,9 +320,22 @@ export default class extends Controller<HTMLElement> {
     }
 
     this.status(`${seg.para + 1} / ${this.paraCount}`)
-    this.words = this.locateWords(seg, clip.words)
-    this.wordIdx = -1
+    this.rawWords = clip.words
     this.audio.src = clip.url
+    this.prepareWords()
+    if (!this.words.length) {
+      // Timings estimated from the audio need its duration.
+      const audio = this.audio
+      audio.addEventListener(
+        "loadedmetadata",
+        () => {
+          if (gen == this.generation && !this.words.length) {
+            this.prepareWords()
+          }
+        },
+        {once: true},
+      )
+    }
     this.audio.playbackRate = this.speed
     this.audio.play().catch(() => this.setPlaying(false))
 
@@ -347,7 +366,7 @@ export default class extends Controller<HTMLElement> {
         body: JSON.stringify({
           text: seg.text,
           speed: 1,
-          words: canHighlightWords && seg.start >= 0,
+          words: canHighlightWords && seg.start >= 0 && this.options().wordHighlight,
         }),
         signal: abort.signal,
       })
@@ -400,8 +419,8 @@ export default class extends Controller<HTMLElement> {
     const res: Word[] = []
     let cursor = 0
     for (const w of words) {
-      const token = w.w.trim()
-      if (!token || !/[\p{L}\p{N}]/u.test(token)) {
+      const token = w.w.trim().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "")
+      if (!token) {
         continue
       }
       const at = seg.text.indexOf(token, cursor)
@@ -422,9 +441,52 @@ export default class extends Controller<HTMLElement> {
     return res
   }
 
+  // prepareWords sets up word highlighting for the current chunk, using the
+  // engine's timings when there are any, or estimating them (e.g. Piper).
+  prepareWords() {
+    this.words = []
+    this.wordIdx = -1
+    this.setWord(null)
+    const seg = this.segments[this.idx]
+    const audio = this.audio
+    if (!audio || !seg || !this.options().wordHighlight) {
+      return
+    }
+    this.words = this.locateWords(seg, this.rawWords)
+    if (!this.words.length && isFinite(audio.duration) && audio.duration > 0) {
+      this.words = this.locateWords(seg, this.estimateWords(seg.text, audio.duration))
+    }
+    if (!audio.paused) {
+      this.trackWords()
+    }
+  }
+
+  // estimateWords spreads the audio's duration over the words, weighted by
+  // length, with extra time for the pause after punctuation.
+  estimateWords(text: string, duration: number): Clip["words"] {
+    const tokens = text.split(/\s+/).filter(Boolean)
+    const weight = (t: string) =>
+      t.replace(/[^\p{L}\p{N}]/gu, "").length +
+      2 +
+      (/[,;:–—]$/.test(t) ? 3 : 0) +
+      (/[.!?…]["'”’)]*$/.test(t) ? 6 : 0)
+    const total = tokens.reduce((n, t) => n + weight(t), 0)
+    if (!total || duration <= 0) {
+      return []
+    }
+    const lead = Math.min(0.15, duration * 0.03)
+    const scale = (duration - 2 * lead) / total
+    let at = lead
+    return tokens.map((t) => {
+      const s = at
+      at += weight(t) * scale
+      return {w: t, s, e: at}
+    })
+  }
+
   trackWords() {
     this.stopWords()
-    if (!this.words.length) {
+    if (!this.words.length || !this.options().wordHighlight) {
       return
     }
     const tick = () => {
@@ -614,7 +676,7 @@ export default class extends Controller<HTMLElement> {
       saved = {}
     }
     const res: Record<string, boolean> = {}
-    for (const k of INTRO_OPTIONS) {
+    for (const k of ALL_OPTIONS) {
       res[k] = saved[k] !== false
     }
     return res

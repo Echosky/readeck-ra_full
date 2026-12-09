@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: © 2026 Readeck contributors
+#
+# SPDX-License-Identifier: CC0-1.0
+
+# Builds the two readeck_ra (Readeck read-aloud) images:
+#
+#   full  Readeck only. Pair it with Kokoro-FastAPI for natural voices
+#         (see deploy/full/compose.yaml). Needs a reasonably strong CPU or a GPU.
+#   lite  Readeck plus a built-in Piper voice in one container. Runs on a
+#         Raspberry Pi 4/5 (arm64) or any small machine.
+#
+#   docker build -f deploy/Containerfile --target full -t readeck_ra:full .
+#   docker build -f deploy/Containerfile --target lite -t readeck_ra:lite .
+
+FROM debian:trixie-slim AS build
+ARG TARGETARCH
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        ca-certificates curl build-essential python3-venv && \
+    apt-get clean
+
+COPY <<"EOT" /etc/apt/sources.list.d/nodejs.list
+deb https://deb.nodesource.com/node_22.x nodistro main
+EOT
+COPY <<"EOT" /etc/apt/preferences.d/nodejs
+Package: nodejs
+Pin: origin deb.nodesource.com
+Pin-Priority: 600
+EOT
+RUN curl -sSL -o /etc/apt/trusted.gpg.d/nodesource.gpg.asc "https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key" && \
+    apt-get update && apt-get install -y --no-install-recommends nodejs && apt-get clean
+
+RUN curl -s -L "https://dl.google.com/go/go1.26.4.linux-${TARGETARCH:-amd64}.tar.gz" | tar xz -C /usr/local
+COPY --from=ghcr.io/astral-sh/uv:latest /uv* /bin/
+
+COPY --link ./ /workspace/readeck
+WORKDIR /workspace/readeck
+ENV PATH="/usr/local/go/bin:${PATH}"
+ENV LDFLAGS='-linkmode external -extldflags "-static" -s -w'
+ARG VERSION=dev
+RUN printf 'VERSION := %s\nDATE := %s\n' "$VERSION" "$(date -Iseconds)" > .makerc && \
+    make setup generate build
+
+# --- full ----------------------------------------------------------------
+FROM docker.io/library/busybox:uclibc AS full
+COPY --from=docker.io/library/alpine:latest /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /workspace/readeck/dist/readeck /bin/readeck
+LABEL org.opencontainers.image.source=https://github.com/Echosky/readeck \
+      org.opencontainers.image.title="readeck_ra full" \
+      org.opencontainers.image.description="Readeck with read-aloud, for use with Kokoro-FastAPI" \
+      org.opencontainers.image.licenses=AGPL-3.0-only
+WORKDIR /readeck
+VOLUME /readeck
+EXPOSE 8000/tcp
+ENV READECK_SERVER_HOST=0.0.0.0 \
+    READECK_SERVER_PORT= \
+    READECK_SPEECH_URL=http://kokoro:8880/v1/audio/speech \
+    READECK_SPEECH_CAPTIONS_URL=http://kokoro:8880/dev/captioned_speech \
+    READECK_SPEECH_MODEL=kokoro \
+    READECK_SPEECH_VOICE=af_heart
+CMD ["/bin/readeck", "serve", "-config", "config.toml"]
+
+# --- lite ----------------------------------------------------------------
+FROM docker.io/library/python:3.12-slim AS lite
+ARG PIPER_VOICE=en_US-lessac-medium
+RUN pip install --no-cache-dir piper-tts flask waitress lameenc && \
+    mkdir -p /opt/piper/voices && \
+    python -m piper.download_voices --data-dir /opt/piper/voices "${PIPER_VOICE}"
+COPY --from=build /workspace/readeck/dist/readeck /bin/readeck
+COPY deploy/piper_server.py /opt/piper/server.py
+COPY <<"EOT" /usr/local/bin/readeck_ra
+#!/bin/sh
+python -W ignore /opt/piper/server.py &
+exec /bin/readeck serve -config config.toml
+EOT
+RUN chmod +x /usr/local/bin/readeck_ra
+LABEL org.opencontainers.image.source=https://github.com/Echosky/readeck \
+      org.opencontainers.image.title="readeck_ra lite" \
+      org.opencontainers.image.description="Readeck with read-aloud and a built-in Piper voice, for small machines" \
+      org.opencontainers.image.licenses=AGPL-3.0-only
+WORKDIR /readeck
+VOLUME /readeck
+EXPOSE 8000/tcp
+ENV READECK_SERVER_HOST=0.0.0.0 \
+    READECK_SERVER_PORT= \
+    PIPER_VOICE=${PIPER_VOICE} \
+    READECK_SPEECH_URL=http://127.0.0.1:5000/v1/audio/speech \
+    READECK_SPEECH_MODEL=piper \
+    READECK_SPEECH_VOICE=${PIPER_VOICE}
+CMD ["/usr/local/bin/readeck_ra"]

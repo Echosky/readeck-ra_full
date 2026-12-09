@@ -535,3 +535,7 @@
   background-color: rgb(59 130 246 / 0.45);
   color: inherit;
 }
+
+.speech-settings .speech-settings--hint + .speech-settings--title {
+  margin-top: 0.75rem;
+}
