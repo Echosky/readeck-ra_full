@@ -8,6 +8,23 @@ precious readable content of web pages you like and want to keep
 forever. \
 See it as a bookmark manager and a read later tool.
 
+> **About this fork:** this is [Readeck](https://codeberg.org/readeck/readeck) 0.23.6 with one
+> addition, **read-aloud**: a Listen button on articles that reads them paragraph by paragraph
+> through any OpenAI-compatible text-to-speech endpoint (such as
+> [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)), highlighting the paragraph being
+> read. The changes live on the `read-aloud` branch and are intended to be proposed upstream.
+>
+> Enable it with environment variables (or a `[speech]` section in `config.toml`):
+>
+> | Variable | Default | Purpose |
+> |---|---|---|
+> | `READECK_SPEECH_URL` | *(empty: feature hidden)* | e.g. `http://kokoro:8880/v1/audio/speech` |
+> | `READECK_SPEECH_MODEL` | `kokoro` | model name sent to the endpoint |
+> | `READECK_SPEECH_VOICE` | `af_heart` | voice name |
+> | `READECK_SPEECH_API_KEY` | *(empty)* | sent as a Bearer token if set |
+>
+> Build: `docker build -t readeck:readaloud -f tools/Containerfile .`
+
 ![Readeck Bookmark List](./screenshots/bookmark-list.webp)
 
 ## Contents
