@@ -55,7 +55,7 @@ func getDefaultCSP() csp.Policy {
 		"form-action":     {csp.Self},
 		"frame-ancestors": {csp.None},
 		"img-src":         {csp.Self, csp.Data},
-		"media-src":       {csp.Self, csp.Data},
+		"media-src":       {csp.Self, csp.Data, "blob:"},
 		"object-src":      {csp.None},
 		"script-src":      {csp.ReportSample},
 		"style-src":       {csp.ReportSample},

@@ -76,6 +76,11 @@
   "o-user":         "bx:user-circle",
   "o-user-admin":   "bxs:user-circle",
   "o-video":        "bx:film",
+  "o-listen":       "bx:headphone",
+  "o-play":         "bx:play",
+  "o-pause":        "bx:pause",
+  "o-skip-next":    "bx:skip-next",
+  "o-skip-prev":    "bx:skip-previous",
   "o-width":        "mdi:arrow-expand-horizontal",
 
   "o-big-arrow":    "img/big-arrow.svg?size=240",

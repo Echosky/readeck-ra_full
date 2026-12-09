@@ -129,6 +129,7 @@ templ (v Views) bookmarkInfo(item *dataset.Bookmark, html io.Reader) {
 						if item.HasArticle {
 							@ReaderControlComponent{}.controls()
 						}
+						@SpeechComponent{}.player(item)
 						<button
 							type="button"
 							title={ L(ctx).Gettext("Bookmark information") }

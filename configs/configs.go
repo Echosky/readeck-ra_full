@@ -54,6 +54,7 @@ type config struct {
 	Worker       configWorker    `json:"worker"`
 	Metrics      configMetrics   `json:"metrics"`
 	Customize    configCustomize `json:"customize"`
+	Speech       configSpeech    `json:"speech"`
 	Commissioned bool            `json:"-"`
 }
 
@@ -132,6 +133,16 @@ type configExtractor struct {
 type configMetrics struct {
 	Host string `json:"host" env:"METRICS_HOST"`
 	Port int    `json:"port" env:"METRICS_PORT"`
+}
+
+// configSpeech points to an OpenAI-compatible text-to-speech endpoint
+// (POST {"model","input","voice","speed","response_format"} returning audio).
+// The read-aloud feature is disabled when URL is empty.
+type configSpeech struct {
+	URL    string `json:"url"     env:"SPEECH_URL"`
+	Model  string `json:"model"   env:"SPEECH_MODEL"`
+	Voice  string `json:"voice"   env:"SPEECH_VOICE"`
+	APIKey string `json:"api_key" env:"SPEECH_API_KEY,unset"`
 }
 
 type configCustomize struct {
@@ -384,6 +395,10 @@ var Config = config{
 	},
 	Bookmarks: configBookmarks{
 		PublicShareTTL: 24,
+	},
+	Speech: configSpeech{
+		Model: "kokoro",
+		Voice: "af_heart",
 	},
 	Worker: configWorker{
 		DSN:         "memory://",

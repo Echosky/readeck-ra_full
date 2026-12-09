@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: © 2026 Readeck contributors
+//
+// SPDX-License-Identifier: AGPL-3.0-only
+
+package routes
+
+import (
+	"codeberg.org/readeck/readeck/configs"
+	"codeberg.org/readeck/readeck/internal/bookmarks/dataset"
+
+	. "codeberg.org/readeck/readeck/components"
+)
+
+type SpeechComponent struct{}
+
+// player renders the "Listen" button and its floating control bar.
+// Nothing plays until the user presses the button.
+templ (c SpeechComponent) player(item *dataset.Bookmark) {
+	if item.HasArticle && configs.Config.Speech.URL != "" {
+		<div
+			class="no-js:hidden print:hidden"
+			data-controller="speech"
+			data-speech-url-value={ URL(ctx, "/api/bookmarks", item.ID, "speech") }
+			data-speech-root-value="#bookmark-content .prose"
+			data-speech-title-value={ item.Title }
+			data-speech-current-class="speech-current"
+			data-speech-hidden-class="hidden"
+			data-action="keydown.esc@window->speech#close"
+		>
+			<button
+				type="button"
+				title={ L(ctx).Gettext("Listen") }
+				data-action="speech#toggle"
+				data-speech-target="launcher"
+			>
+				@Icon("o-listen", WithIconClass("inline-block"), WithIconSvgClass("w-6 h-6"))
+				<span class="sr-only">{ L(ctx).Gettext("Listen") }</span>
+			</button>
+			<div class="speech-bar" popover="manual" data-speech-target="bar" role="region" aria-label={ L(ctx).Gettext("Listen") }>
+				<button type="button" title={ L(ctx).Gettext("Previous paragraph") } data-action="speech#prev">
+					@Icon("o-skip-prev", WithIconClass("inline-block"), WithIconSvgClass("w-6 h-6"))
+					<span class="sr-only">{ L(ctx).Gettext("Previous paragraph") }</span>
+				</button>
+				<button type="button" title={ L(ctx).Gettext("Play / pause") } data-action="speech#toggle" class="speech-bar--main">
+					<span data-speech-target="playIcon">
+						@Icon("o-play", WithIconClass("inline-block"), WithIconSvgClass("w-7 h-7"))
+					</span>
+					<span data-speech-target="pauseIcon" class="hidden">
+						@Icon("o-pause", WithIconClass("inline-block"), WithIconSvgClass("w-7 h-7"))
+					</span>
+					<span class="sr-only">{ L(ctx).Gettext("Play / pause") }</span>
+				</button>
+				<button type="button" title={ L(ctx).Gettext("Next paragraph") } data-action="speech#next">
+					@Icon("o-skip-next", WithIconClass("inline-block"), WithIconSvgClass("w-6 h-6"))
+					<span class="sr-only">{ L(ctx).Gettext("Next paragraph") }</span>
+				</button>
+				<button type="button" title={ L(ctx).Gettext("Speed") } data-action="speech#cycleSpeed" data-speech-target="speed" class="speech-bar--speed">1×</button>
+				<span class="speech-bar--status" data-speech-target="status" aria-live="polite"></span>
+				<button type="button" title={ L(ctx).Gettext("Stop") } data-action="speech#close">
+					@Icon("o-close", WithIconClass("inline-block"), WithIconSvgClass("w-6 h-6"))
+					<span class="sr-only">{ L(ctx).Gettext("Stop") }</span>
+				</button>
+			</div>
+		</div>
+	}
+}

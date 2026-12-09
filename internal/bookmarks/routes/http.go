@@ -71,6 +71,7 @@ func newAPIRouter() *apiRouter {
 		r.With(api.withBookmark).Route("/{uid:[a-zA-Z0-9]{18,22}}", func(r chi.Router) {
 			r.Get("/", api.bookmarkInfo)
 			r.Get("/article", api.bookmarkArticle)
+			r.Post("/speech", api.bookmarkSpeech)
 			r.Get("/annotations", api.bookmarkAnnotations)
 			r.With(server.WithPermission("api:bookmarks", "share")).Route(
 				"/share", func(r chi.Router) {
