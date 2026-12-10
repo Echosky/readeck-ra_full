@@ -51,7 +51,7 @@ Build Info:
 }
 
 templ (v Views) about(toc [][2]string, lang string, info aboutInfo) {
-	{{ title := L(ctx).Gettext("About Readeck") }}
+	{{ title := aboutTitle(L(ctx).Gettext("About Readeck")) }}
 	@v.base(title, toc, lang) {
 		<div class="text-center my-4">
 			<h1 class="title text-h1">{ title }</h1>

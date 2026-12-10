@@ -1,17 +1,17 @@
-# SPDX-FileCopyrightText: © 2026 Echosky (readeck_ra)
+# SPDX-FileCopyrightText: © 2026 Echosky (readeck ra_full and readeck ra_lite)
 #
 # SPDX-License-Identifier: CC0-1.0
 
-# Builds the two readeck_ra images, unofficial builds of Readeck with
+# Builds the readeck ra_full and readeck ra_lite images, unofficial builds of Readeck with
 # read-aloud. They are not made or supported by the Readeck project.
 #
-#   full  readeck_ra_full: Readeck only. Pair it with Kokoro-FastAPI for natural voices
+#   full  readeck ra_full: Readeck only. Pair it with Kokoro-FastAPI for natural voices
 #         (see deploy/full/compose.yaml). Needs a reasonably strong CPU or a GPU.
-#   lite  readeck_ra_lite: Readeck plus a built-in Piper voice in one container. Runs on a
+#   lite  readeck ra_lite: Readeck plus a built-in Piper voice in one container. Runs on a
 #         Raspberry Pi 4/5 (arm64) or any small machine.
 #
-#   docker build -f deploy/Containerfile --target full -t readeck_ra_full .
-#   docker build -f deploy/Containerfile --target lite -t readeck_ra_lite .
+#   docker build -f deploy/Containerfile --target full -t readeck-ra_full .
+#   docker build -f deploy/Containerfile --target lite -t readeck-ra_lite .
 
 FROM debian:trixie-slim AS build
 ARG TARGETARCH
@@ -47,8 +47,8 @@ RUN printf 'VERSION := %s\nDATE := %s\n' "$VERSION" "$(date -Iseconds)" > .maker
 FROM docker.io/library/busybox:uclibc AS full
 COPY --from=docker.io/library/alpine:latest /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /workspace/readeck/dist/readeck /bin/readeck
-LABEL org.opencontainers.image.source=https://github.com/Echosky/readeck_ra_full \
-      org.opencontainers.image.title="readeck_ra_full" \
+LABEL org.opencontainers.image.source=https://github.com/Echosky/readeck-ra_full \
+      org.opencontainers.image.title="readeck ra_full" \
       org.opencontainers.image.description="Unofficial build of Readeck with read-aloud, for use with Kokoro-FastAPI. Not affiliated with the Readeck project." \
       org.opencontainers.image.licenses=AGPL-3.0-only
 WORKDIR /readeck
@@ -56,8 +56,8 @@ VOLUME /readeck
 EXPOSE 8000/tcp
 ENV READECK_SERVER_HOST=0.0.0.0 \
     READECK_SERVER_PORT= \
-    READECK_DIST_NAME=readeck_ra_full \
-    READECK_DIST_SOURCE_URL=https://github.com/Echosky/readeck_ra_full \
+    READECK_DIST_NAME="readeck ra_full" \
+    READECK_DIST_SOURCE_URL=https://github.com/Echosky/readeck-ra_full \
     READECK_SPEECH_URL=http://kokoro:8880/v1/audio/speech \
     READECK_SPEECH_CAPTIONS_URL=http://kokoro:8880/dev/captioned_speech \
     READECK_SPEECH_MODEL=kokoro \
@@ -72,14 +72,14 @@ RUN pip install --no-cache-dir piper-tts flask waitress lameenc && \
     python -m piper.download_voices --data-dir /opt/piper/voices "${PIPER_VOICE}"
 COPY --from=build /workspace/readeck/dist/readeck /bin/readeck
 COPY deploy/piper_server.py /opt/piper/server.py
-COPY <<"EOT" /usr/local/bin/readeck_ra
+COPY <<"EOT" /usr/local/bin/readeck-ra
 #!/bin/sh
 python -W ignore /opt/piper/server.py &
 exec /bin/readeck serve -config config.toml
 EOT
-RUN chmod +x /usr/local/bin/readeck_ra
-LABEL org.opencontainers.image.source=https://github.com/Echosky/readeck_ra_lite \
-      org.opencontainers.image.title="readeck_ra_lite" \
+RUN chmod +x /usr/local/bin/readeck-ra
+LABEL org.opencontainers.image.source=https://github.com/Echosky/readeck-ra_lite \
+      org.opencontainers.image.title="readeck ra_lite" \
       org.opencontainers.image.description="Unofficial build of Readeck with read-aloud and a built-in Piper voice, for small machines. Not affiliated with the Readeck project." \
       org.opencontainers.image.licenses=AGPL-3.0-only
 WORKDIR /readeck
@@ -88,9 +88,9 @@ EXPOSE 8000/tcp
 ENV READECK_SERVER_HOST=0.0.0.0 \
     READECK_SERVER_PORT= \
     PIPER_VOICE=${PIPER_VOICE} \
-    READECK_DIST_NAME=readeck_ra_lite \
-    READECK_DIST_SOURCE_URL=https://github.com/Echosky/readeck_ra_lite \
+    READECK_DIST_NAME="readeck ra_lite" \
+    READECK_DIST_SOURCE_URL=https://github.com/Echosky/readeck-ra_lite \
     READECK_SPEECH_URL=http://127.0.0.1:5000/v1/audio/speech \
     READECK_SPEECH_MODEL=piper \
     READECK_SPEECH_VOICE=${PIPER_VOICE}
-CMD ["/usr/local/bin/readeck_ra"]
+CMD ["/usr/local/bin/readeck-ra"]

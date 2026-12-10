@@ -137,11 +137,20 @@ type configMetrics struct {
 }
 
 // configDistribution names an unofficial build of Readeck (such as the
-// readeck_ra forks) and where its source code is, as the AGPL requires.
+// readeck ra_full and readeck ra_lite forks) and where its source code is, as the AGPL requires.
 // Both are empty for official builds.
 type configDistribution struct {
 	Name      string `json:"name"       env:"DIST_NAME"`
 	SourceURL string `json:"source_url" env:"DIST_SOURCE_URL"`
+}
+
+// AppName is the name shown to users: the unofficial build's name when one
+// is set (so a fork is never presented as Readeck itself), else "Readeck".
+func AppName() string {
+	if Config.Distribution.Name != "" {
+		return Config.Distribution.Name
+	}
+	return "Readeck"
 }
 
 // configSpeech points to an OpenAI-compatible text-to-speech endpoint

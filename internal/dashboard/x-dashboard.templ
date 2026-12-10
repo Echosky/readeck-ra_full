@@ -5,6 +5,7 @@
 package dashboard
 
 import (
+	"codeberg.org/readeck/readeck/configs"
 	"log/slog"
 
 	"codeberg.org/readeck/readeck/internal/auth"
@@ -69,7 +70,7 @@ templ (v Views) dashboard(items *dashboardItems) {
 			</div>
 			<div class="dashboard--menu">
 				<div class="dashboard--box">
-					<h2>{ L(ctx).Gettext("Readeck") }</h2>
+					<h2>{ configs.AppName() }</h2>
 					<menu>
 						@v.menuItem(L(ctx).Gettext("Profile"), "o-user", "/profile")
 						if HasPermission(ctx, "admin:users", "read") {

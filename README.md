@@ -1,20 +1,20 @@
-# readeck_ra (unofficial)
+# readeck ra_lite and readeck ra_full (unofficial)
 
 > [!IMPORTANT]
-> **This is not the official Readeck.** readeck_ra_full and readeck_ra_lite are unofficial
+> **This is not the official Readeck.** readeck ra_full and readeck ra_lite are unofficial
 > builds of [Readeck](https://codeberg.org/readeck/readeck) 0.23.6 that add read-aloud. They are
 > not made, endorsed or supported by the Readeck project. Please report problems with them here,
 > not to Readeck. For the official app, see [readeck.org](https://readeck.org/).
 
-## readeck_ra: Readeck with read-aloud
+## readeck ra_lite and readeck ra_full: Readeck with read-aloud
 
 Articles get a Listen button. It reads the title, subtitle, site, author, date and reading time
 (each optional), then the article. It highlights the paragraph and the word being spoken, and has
 paragraph skip and speed control. The two builds share the same code and differ in the voice:
 
-| | [**readeck_ra_lite**](https://github.com/Echosky/readeck_ra_lite) | [**readeck_ra_full**](https://github.com/Echosky/readeck_ra_full) |
+| | [**readeck ra_lite**](https://github.com/Echosky/readeck-ra_lite) | [**readeck ra_full**](https://github.com/Echosky/readeck-ra_full) |
 |---|---|---|
-| Image | `ghcr.io/echosky/readeck_ra_lite` | `ghcr.io/echosky/readeck_ra_full` |
+| Image | `ghcr.io/echosky/readeck-ra_lite` | `ghcr.io/echosky/readeck-ra_full` |
 | Voice | [Piper](https://github.com/OHF-Voice/piper1-gpl), built in | [Kokoro](https://github.com/remsky/Kokoro-FastAPI), separate container |
 | Sound | clear but more robotic | natural |
 | Runs on | Raspberry Pi 4/5 or any small machine (~350 MB RAM) | a desktop-class CPU (~2 GB RAM) or a GPU |
@@ -35,7 +35,7 @@ these for you:
 | `READECK_SPEECH_VOICE` | voice name (`af_heart` for Kokoro; a Piper voice such as `en_US-lessac-medium`) |
 | `READECK_SPEECH_API_KEY` | sent as a Bearer token if set |
 
-Build locally: `docker build -f deploy/Containerfile --target lite -t readeck_ra_lite .` (or
+Build locally: `docker build -f deploy/Containerfile --target lite -t readeck-ra_lite .` (or
 `--target full`).
 
 ### Changes from Readeck
@@ -45,10 +45,13 @@ Readeck is © Olivier Meunier and contributors, licensed under the
 on top of Readeck 0.23.6 (the full history is in this repository's commits):
 
 - New: `internal/bookmarks/routes/api_speech.go`, `internal/bookmarks/routes/x-speech.templ`,
-  `web/src/controllers/speech_controller.ts`, `deploy/` and `.github/workflows/readeck_ra.yml`.
+  `web/src/controllers/speech_controller.ts`, `deploy/` and `.github/workflows/image.yml`.
 - Changed: `configs/configs.go` (speech and build-name settings), `internal/bookmarks/routes/http.go`
   (speech route), `internal/bookmarks/routes/x-bookmark.templ` (Listen button),
-  `internal/docs/x-about.templ` (names this build and links its source),
+  `internal/docs/x-about.templ`, `internal/docs/x-base.templ`, `internal/docs/http.go`
+  (name this build and link its source), `components/layout.templ`,
+  `internal/server/manifest.go`, `internal/dashboard/x-dashboard.templ`,
+  `internal/videoplayer/x-player.templ` (show this build's name instead of "Readeck"),
   `internal/server/security.go` (allows audio from `blob:` URLs), `web/media/icons.json`,
   `web/ui/styles/bookmark.scss` and this README.
 

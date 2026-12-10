@@ -1,11 +1,11 @@
-# readeck_ra_lite, an unofficial build of Readeck (not affiliated with the
+# readeck ra_lite, an unofficial build of Readeck (not affiliated with the
 # Readeck project): Readeck with read-aloud and a built-in Piper voice.
 # Small enough for a Raspberry Pi 4/5 (arm64) or any low-power machine.
 #
 #   docker compose up -d    then open http://<host>:8000
 services:
   readeck:
-    image: ghcr.io/echosky/readeck_ra_lite:latest
+    image: ghcr.io/echosky/readeck-ra_lite:latest
     restart: unless-stopped
     ports:
       - "8000:8000"

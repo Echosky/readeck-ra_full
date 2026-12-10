@@ -40,7 +40,7 @@ templ (_ Views) menu(toc [][2]string, lang string) {
 		<menu>
 			<li>
 				<a data-current={ PathIs(ctx, "/docs/about") } href={ URL(ctx, "/docs/about") }>
-					{ L(ctx).Gettext("About Readeck") }
+					{ aboutTitle(L(ctx).Gettext("About Readeck")) }
 				</a>
 			</li>
 			<li>

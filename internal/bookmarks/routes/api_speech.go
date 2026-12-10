@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: © 2026 Echosky (readeck_ra)
+// SPDX-FileCopyrightText: © 2026 Echosky (readeck ra_full and readeck ra_lite)
 //
 // SPDX-License-Identifier: AGPL-3.0-only
 

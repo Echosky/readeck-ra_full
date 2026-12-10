@@ -4,7 +4,11 @@
 
 package components
 
-import "net/http"
+import (
+	"net/http"
+
+	"codeberg.org/readeck/readeck/configs"
+)
 
 // Base renders the layout's base page with head elements.
 templ (c *Layout) Base(title string) {
@@ -16,7 +20,7 @@ templ (c *Layout) Base(title string) {
 		<head>
 			<meta charset="UTF-8"/>
 			@CSPMeta
-			<title>{ title } - Readeck</title>
+			<title>{ title } - { configs.AppName() }</title>
 			<meta http-equiv="X-UA-Compatible" content="IE=edge"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<meta name="csp-nonce" content={ CSPNonce(ctx) }/>

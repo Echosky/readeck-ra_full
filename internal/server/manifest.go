@@ -5,6 +5,7 @@
 package server
 
 import (
+	"codeberg.org/readeck/readeck/configs"
 	"fmt"
 	"net/http"
 
@@ -53,8 +54,8 @@ func manifestRoutes() http.Handler {
 
 		w.Header().Set("Content-Type", "application/manifest+json; charset=utf-8")
 		Render(w, r, http.StatusOK, webManifest{
-			Name:                      fmt.Sprintf("Readeck (%s)", r.URL.Hostname()),
-			ShortName:                 "Readeck",
+			Name:                      fmt.Sprintf("%s (%s)", configs.AppName(), r.URL.Hostname()),
+			ShortName:                 configs.AppName(),
 			Description:               "Save interesting articles, long read, pictures, videos. Read or revisit them later.",
 			ID:                        topURL.String(),
 			StartURL:                  topURL.String(),

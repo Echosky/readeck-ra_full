@@ -1,8 +1,8 @@
-# SPDX-FileCopyrightText: © 2026 Echosky (readeck_ra)
+# SPDX-FileCopyrightText: © 2026 Echosky (readeck ra_full and readeck ra_lite)
 #
 # SPDX-License-Identifier: AGPL-3.0-only
 
-"""A tiny OpenAI-compatible speech server for Piper (readeck_ra lite).
+"""A tiny OpenAI-compatible speech server for Piper (readeck ra_lite).
 
 POST /v1/audio/speech {"input", "voice", "speed", "response_format"}
 returns MP3 (or WAV) audio. Voices are Piper .onnx models in PIPER_VOICES.

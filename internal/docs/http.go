@@ -254,7 +254,7 @@ func (h *helpHandlers) serveAbout(w http.ResponseWriter, r *http.Request) {
 	tr := locales.LoadTranslation(tag)
 	ctx := components.WithBreadcrumb(r.Context(), [][2]string{
 		{tr.Gettext("Documentation"), urls.PathOnly(urls.AbsoluteURL(r, "/docs", tag, "/"))},
-		{tr.Gettext("About Readeck")},
+		{aboutTitle(tr.Gettext("About Readeck"))},
 	})
 
 	server.RenderComponent(w, r.WithContext(ctx), http.StatusOK, Views{}.about(
@@ -317,4 +317,13 @@ func (h *helpHandlers) serveAPIDocs(w http.ResponseWriter, r *http.Request) {
 		urls.PathOnly(urls.AbsoluteURL(r, "/docs/api.json")),
 		hideBadges,
 	))
+}
+
+// aboutTitle names the About page after the running build: "About
+// readeck ra_full" for an unofficial build, Readeck's own title otherwise.
+func aboutTitle(official string) string {
+	if name := configs.Config.Distribution.Name; name != "" {
+		return "About " + name
+	}
+	return official
 }

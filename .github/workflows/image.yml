@@ -1,5 +1,5 @@
-# Builds and publishes this repository's readeck_ra image for amd64 and arm64.
-# The same file lives in readeck_ra_full and readeck_ra_lite: the repository
+# Builds and publishes this repository's image for amd64 and arm64.
+# The same file lives in readeck ra_full and readeck ra_lite: the repository
 # name picks the Containerfile target (full or lite) and the image name.
 name: image
 
