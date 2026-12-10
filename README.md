@@ -1,4 +1,8 @@
-# readeck ra_lite and readeck ra_full (unofficial)
+# readeck ra_full (unofficial)
+
+This repository is **readeck ra_full**: read-aloud with [Kokoro](https://github.com/remsky/Kokoro-FastAPI)'s natural voices and exact word highlighting. For a Raspberry Pi or other small machine, use its sibling [readeck ra_lite](https://github.com/Echosky/readeck-ra_lite).
+
+Get started: [`deploy/full/compose.yaml`](deploy/full/compose.yaml) (image `ghcr.io/echosky/readeck-ra_full`).
 
 > [!IMPORTANT]
 > **This is not the official Readeck.** readeck ra_full and readeck ra_lite are unofficial
